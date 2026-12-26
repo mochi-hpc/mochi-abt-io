@@ -121,6 +121,14 @@ static int setup_pool(abt_io_instance_id  aid,
  */
 static void teardown_pool(abt_io_instance_id aid);
 
+static int issue_pwrite(abt_io_instance_id aid,
+                        abt_io_op_t*       op,
+                        int                fd,
+                        const void*        buf,
+                        size_t             count,
+                        off_t              offset,
+                        ssize_t*           ret);
+
 static int issue_pwrite_default(abt_io_instance_id aid,
                                 abt_io_op_t*       op,
                                 int                fd,
@@ -129,9 +137,13 @@ static int issue_pwrite_default(abt_io_instance_id aid,
                                 off_t              offset,
                                 ssize_t*           ret);
 
-static int (*issue_pwrite)(
-    abt_io_instance_id, abt_io_op_t*, int, const void*, size_t, off_t, ssize_t*)
-    = issue_pwrite_default;
+static int issue_pread(abt_io_instance_id aid,
+                       abt_io_op_t*       op,
+                       int                fd,
+                       void*              buf,
+                       size_t             count,
+                       off_t              offset,
+                       ssize_t*           ret);
 
 static int issue_pread_default(abt_io_instance_id aid,
                                abt_io_op_t*       op,
@@ -140,10 +152,6 @@ static int issue_pread_default(abt_io_instance_id aid,
                                size_t             count,
                                off_t              offset,
                                ssize_t*           ret);
-
-static int (*issue_pread)(
-    abt_io_instance_id, abt_io_op_t*, int, void*, size_t, off_t, ssize_t*)
-    = issue_pread_default;
 
 #ifdef USE_LIBURING
 static void uring_engine_fn(void* foo);
@@ -280,9 +288,6 @@ abt_io_instance_id abt_io_init_ext(const struct abt_io_init_info* uargs)
             fprintf(stderr, "Error: unable to allocate uring state array.\n");
             goto error;
         }
-        /* override issue fn pointers for any supported operations */
-        issue_pwrite = issue_pwrite_uring;
-        issue_pread  = issue_pread_uring;
     }
     for (i = 0; i < aid->num_urings; i++) {
         ABT_mutex_create(&aid->uring_state_array[i].op_queue_mutex);
@@ -486,6 +491,37 @@ abt_io_op_t* abt_io_open_nb(abt_io_instance_id aid,
         return NULL;
     } else
         return op;
+}
+
+/* pread and pwrite go through uring if the instance has any */
+static int issue_pwrite(abt_io_instance_id aid,
+                        abt_io_op_t*       op,
+                        int                fd,
+                        const void*        buf,
+                        size_t             count,
+                        off_t              offset,
+                        ssize_t*           ret)
+{
+#ifdef USE_LIBURING
+    if (aid->num_urings)
+        return issue_pwrite_uring(aid, op, fd, buf, count, offset, ret);
+#endif
+    return issue_pwrite_default(aid, op, fd, buf, count, offset, ret);
+}
+
+static int issue_pread(abt_io_instance_id aid,
+                       abt_io_op_t*       op,
+                       int                fd,
+                       void*              buf,
+                       size_t             count,
+                       off_t              offset,
+                       ssize_t*           ret)
+{
+#ifdef USE_LIBURING
+    if (aid->num_urings)
+        return issue_pread_uring(aid, op, fd, buf, count, offset, ret);
+#endif
+    return issue_pread_default(aid, op, fd, buf, count, offset, ret);
 }
 
 static void abt_io_pread_fn(void* foo)
