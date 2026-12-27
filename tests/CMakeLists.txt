@@ -43,6 +43,18 @@ if (ENABLE_LIBURING)
     set_tests_properties (basic-uring PROPERTIES
         ENVIRONMENT "srcdir=${PROJECT_SOURCE_DIR}")
 
+    add_executable (abt-io-test-multi-instance multi-instance.c)
+    target_link_libraries (abt-io-test-multi-instance abt-io)
+    target_include_directories (abt-io-test-multi-instance PRIVATE ${PROJECT_BINARY_DIR})
+    target_compile_definitions (abt-io-test-multi-instance PRIVATE _GNU_SOURCE)
+    set_target_properties (abt-io-test-multi-instance PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/tests
+        OUTPUT_NAME multi-instance)
+
+    add_test (NAME multi-instance-uring
+        COMMAND tests/multi-instance
+        WORKING_DIRECTORY ${PROJECT_BINARY_DIR})
+
     if (ENABLE_BENCHMARK)
         add_test (NAME abt-io-benchmark-uring
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/abt-io-benchmark-uring.sh
